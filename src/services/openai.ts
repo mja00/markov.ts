@@ -19,6 +19,7 @@ import { ImageUpload } from './image-upload.js';
 import { KagiService } from './kagi.service.js';
 import { Logger } from './logger.js';
 import { MemoryService, isMemorySaveAllowed } from './memory.service.js';
+import { MESSAGE_SEARCH_TOOL_NAME } from './message-search.service.js';
 import { AITaskType, ModelRouter, ModelRoutingConfig } from './model-router.js';
 import { PromptSettingsService } from './prompt-settings.service.js';
 import { ReplyBudget, resolveReplyBudget } from './reply-budget.js';
@@ -29,6 +30,7 @@ import { GeneratedAttachment } from '../models/internal-models.js';
 import { RecentChannelMessage, formatRecentChannelContext } from '../utils/recent-channel-context.js';
 
 import type { MarkovReactionSelectionInput, ReactionCandidate } from './markov-reaction.service.js';
+import type { MessageSearcher } from './message-search.service.js';
 import type { ModerationService } from './moderation.service.js';
 import type { SelfProfileEditor } from './self-profile.service.js';
 import type { SongService } from './song.service.js';
@@ -146,6 +148,7 @@ export type OpenAIServiceOptions = {
 	kagiService?: KagiService;
 	songService?: SongService;
 	selfProfileEditor?: SelfProfileEditor;
+	messageSearcher?: MessageSearcher;
 	moderationService?: ModerationService;
 	responseCreate?: (params: OpenAI.Responses.ResponseCreateParams, options?: OpenAI.RequestOptions) => Promise<OpenAI.Responses.Response>;
 	replyBudget?: ReplyBudget;
@@ -240,6 +243,7 @@ export class OpenAIService {
 			kagi: this.options.kagiService,
 			songs: this.options.songService,
 			gifs: (request, signal) => this.generateGif(request, signal),
+			messageSearch: this.options.messageSearcher,
 			...(this.options.selfProfileEditor && {
 				selfProfile: {
 					edit: this.options.selfProfileEditor,
@@ -485,7 +489,7 @@ export class OpenAIService {
 			if (!('name' in tool)) {
 				return true;
 			}
-			if (tool.name === SELF_PROFILE_TOOL_NAME) {
+			if (tool.name === SELF_PROFILE_TOOL_NAME || tool.name === MESSAGE_SEARCH_TOOL_NAME) {
 				return isGuildMember;
 			}
 			if (CHANNEL_ACTION_TOOLS[tool.name]) {

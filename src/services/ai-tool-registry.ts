@@ -17,6 +17,7 @@ import { FishingService } from './fishing.service.js';
 import { DEFAULT_FISHING_COOLDOWN_LIMIT, DEFAULT_FISHING_COOLDOWN_WINDOW_SECONDS } from './guild.service.js';
 import { KagiService } from './kagi.service.js';
 import { Logger } from './logger.js';
+import { MESSAGE_SEARCH_PAGE_SIZE, MESSAGE_SEARCH_TOOL_NAME } from './message-search.service.js';
 import { ProactivePreferencesService } from './proactive-preferences.service.js';
 import { ShopService } from './shop.service.js';
 import {
@@ -37,6 +38,7 @@ import {
 } from '../db/schema.js';
 import { GeneratedAttachment } from '../models/internal-models.js';
 
+import type { MessageSearcher } from './message-search.service.js';
 import type { ModerationService } from './moderation.service.js';
 import type { SelfProfileEdit, SelfProfileEditor } from './self-profile.service.js';
 import type { WebRequestState } from './web-contracts.js';
@@ -144,7 +146,7 @@ const functionTool = (
 	};
 };
 
-export function createDomainToolRegistry(options: { kagi?: KagiService; songs?: SongService; gifs?: GifGenerator; selfProfile?: SelfProfileTools; } = {}): AIToolRegistry {
+export function createDomainToolRegistry(options: { kagi?: KagiService; songs?: SongService; gifs?: GifGenerator; selfProfile?: SelfProfileTools; messageSearch?: MessageSearcher; } = {}): AIToolRegistry {
 	const registry = new AIToolRegistry();
 	const users = new UserService();
 	const fishing = new FishingService();
@@ -481,6 +483,36 @@ export function createDomainToolRegistry(options: { kagi?: KagiService; songs?: 
 				} catch (error) {
 					// Missing permissions and image failures go back to the model so it can explain instead of erroring out.
 					return { success: false, reason: error instanceof Error ? error.message : 'Profile update failed.' };
+				}
+			},
+		});
+	}
+
+	if (options.messageSearch) {
+		const messageSearch = options.messageSearch;
+		registry.register({
+			definition: functionTool(MESSAGE_SEARCH_TOOL_NAME, `Search this server's full message history, newest first, ${MESSAGE_SEARCH_PAGE_SIZE} per page. Use it to get a feel for someone before giving them a nickname, roasting, or describing them, or to find what was said about a topic. Only messages the person asking can see are returned. Summarise what you find; don't dump long quotes.`, {
+				user: { type: ['string', 'null'], description: 'Whose messages: a mention like <@123>, a user ID, a name, or "me" for the person asking. Null searches everyone.' },
+				query: { type: ['string', 'null'], description: 'Text the messages must contain. Null returns their messages on any topic.' },
+				offset: { type: 'number', minimum: 0, maximum: 9975, description: `Skip this many results to page back further; use multiples of ${MESSAGE_SEARCH_PAGE_SIZE}.` },
+			}, ['user', 'query', 'offset']),
+			// Covers one wait for Discord's search index plus the retried request.
+			timeoutMs: 20000,
+			handler: async (arguments_, context) => {
+				if (!context.guildSnowflake) {
+					return { success: false, reason: 'Message search only works inside a server.' };
+				}
+				try {
+					return await messageSearch({
+						guildSnowflake: context.guildSnowflake,
+						requesterSnowflake: context.userSnowflake,
+						user: typeof arguments_.user === 'string' ? arguments_.user : null,
+						query: typeof arguments_.query === 'string' ? arguments_.query : null,
+						offset: Number(arguments_.offset) || 0,
+					}, context.signal);
+				} catch (error) {
+					// Missing permissions and rate limits go back to the model so it can explain instead of erroring out.
+					return { success: false, reason: error instanceof Error ? error.message : 'Message search failed.' };
 				}
 			},
 		});

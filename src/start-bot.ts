@@ -54,6 +54,7 @@ import {
 	ModerationService,
 	OpenAIService,
 	SongService,
+	createMessageSearcher,
 	createSelfProfileEditor,
 	resolveWebConfig,
 } from './services/index.js';
@@ -94,6 +95,7 @@ async function start(): Promise<void> {
 		songService,
 		moderationService,
 		selfProfileEditor: createSelfProfileEditor(client),
+		messageSearcher: createMessageSearcher(client),
 	});
 
 	// Commands
