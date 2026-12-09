@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatRecentChannelContext } from '../../../src/utils/recent-channel-context.js';
+import { RECENT_CHANNEL_MESSAGE_LIMIT, formatRecentChannelContext } from '../../../src/utils/recent-channel-context.js';
 
 describe('formatRecentChannelContext', () => {
 	it('formats messages in chronological order and labels Markov responses', () => {
@@ -27,19 +27,19 @@ describe('formatRecentChannelContext', () => {
 		])).toContain('Bob: [non-text message]');
 	});
 
-	it('keeps only the most recent five messages', () => {
-		const messages = Array.from({ length: 6 }, (_, index) => {
+	it('keeps only the most recent messages up to the limit', () => {
+		const messages = Array.from({ length: RECENT_CHANNEL_MESSAGE_LIMIT + 1 }, (_, index) => {
 			return {
 				author: `User ${index + 1}`,
-				content: `Message ${index + 1}`,
+				content: `Message #${index + 1}.`,
 				isMarkov: false,
 			};
 		});
 
 		const context = formatRecentChannelContext(messages);
 
-		expect(context).not.toContain('Message 1');
-		expect(context).toContain('Message 2');
-		expect(context).toContain('Message 6');
+		expect(context).not.toContain('Message #1.');
+		expect(context).toContain('Message #2.');
+		expect(context).toContain(`Message #${RECENT_CHANNEL_MESSAGE_LIMIT + 1}.`);
 	});
 });
