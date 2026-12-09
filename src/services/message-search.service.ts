@@ -75,6 +75,13 @@ async function canRequesterRead(client: Client, guild: Guild, requester: GuildMe
 	return visible;
 }
 
+// Strips the tag from the body first so a message can't close the wrapper and pose as trusted text.
+const wrapUntrusted = (content: string): string => {
+	const body = content.replaceAll(/<\/?untrusted_discord_message>/gi, '');
+	const clipped = body.length > MAX_CONTENT_LENGTH ? `${body.slice(0, MAX_CONTENT_LENGTH)}…` : body;
+	return `<untrusted_discord_message>\n${clipped}\n</untrusted_discord_message>`;
+};
+
 // Markov can read channels the person asking can't, so every result is filtered by the requester's own permissions.
 export const createMessageSearcher = (client: Client): MessageSearcher => async (request, signal) => {
 	if (request.user === null && !request.query?.trim()) {
@@ -125,7 +132,7 @@ export const createMessageSearcher = (client: Client): MessageSearcher => async 
 			authorId: message.author.id,
 			channel: channel?.name ?? message.channel_id,
 			postedAt: message.timestamp,
-			content: message.content.length > MAX_CONTENT_LENGTH ? `${message.content.slice(0, MAX_CONTENT_LENGTH)}…` : message.content,
+			content: wrapUntrusted(message.content),
 		});
 	}
 	return {
